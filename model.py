@@ -1,15 +1,13 @@
+
+from pathlib import Path
 import pandas as pd
-
-# ==================================================
-# LOAD DATASET
-# ==================================================
-
-data = pd.read_csv("candidate job role.csv")
-
-
-# ==================================================
-# TECHNICAL ROLES
-# ==================================================
+from sklearn.model_selection import train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
 
 technical_roles = [
     "AIML",
@@ -24,507 +22,366 @@ technical_roles = [
     "Web Developer"
 ]
 
+DATASET_PATH = Path(__file__).with_name("Candidate job role.csv")
 
-# ==================================================
-# ROLE-WISE SKILLS
-# ==================================================
+if not DATASET_PATH.exists():
+    raise FileNotFoundError(
+        "Candidate job role.csv was not found. "
+        "Keep it in the same folder as model.py."
+    )
+
+data = pd.read_csv(DATASET_PATH)
+
+required_columns = [
+    "skills",
+    "qualification",
+    "experience_level",
+    "job_role"
+]
+
+missing_columns = [
+    column for column in required_columns
+    if column not in data.columns
+]
+
+if missing_columns:
+    raise ValueError(
+        f"Dataset is missing required columns: {missing_columns}"
+    )
+
+technical_data = data[
+    data["job_role"].isin(technical_roles)
+].copy()
+
+
+def show_dataset_info():
+    print("\nDATASET INFORMATION")
+    print("===================")
+    print("Total Rows and Columns:", data.shape)
+    print("\nColumn Names:")
+    print(data.columns.tolist())
+    print("\nFirst 5 Records:")
+    print(data.head())
+    print("\nMissing Values:")
+    print(data.isnull().sum())
+    print("\nTotal Missing Values:")
+    print(data.isnull().sum().sum())
+    print("\nDataset Information:")
+    data.info()
+    print("\nStatistical Summary:")
+    print(data.describe(include="all"))
+    print("\nDuplicate Records:", data.duplicated().sum())
+    print("\nOriginal Dataset:", data.shape)
+    print("Technical Dataset:", technical_data.shape)
+
+
+def train_ml_model():
+    model_data = technical_data[
+        required_columns
+    ].copy()
+
+    model_data = model_data.dropna(subset=["job_role"])
+
+    if model_data.empty:
+        raise ValueError("No valid records found for model training.")
+
+    X = model_data[
+        ["skills", "qualification", "experience_level"]
+    ].copy()
+
+    y = model_data["job_role"].copy()
+
+    X["skills"] = X["skills"].fillna("").astype(str)
+    X["qualification"] = (
+        X["qualification"].fillna("Unknown").astype(str)
+    )
+    X["experience_level"] = (
+        X["experience_level"].fillna("Unknown").astype(str)
+    )
+
+    class_counts = y.value_counts()
+
+    if len(class_counts) < 2:
+        raise ValueError(
+            "At least two job-role categories are required for training."
+        )
+
+    use_stratify = class_counts.min() >= 2
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=0.20,
+        random_state=42,
+        stratify=y if use_stratify else None
+    )
+
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("skills", TfidfVectorizer(), "skills"),
+            (
+                "categories",
+                OneHotEncoder(handle_unknown="ignore"),
+                ["qualification", "experience_level"]
+            )
+        ]
+    )
+
+    model = Pipeline([
+        ("preprocessor", preprocessor),
+        ("classifier", LogisticRegression(max_iter=1000))
+    ])
+
+    model.fit(X_train, y_train)
+
+    y_pred = model.predict(X_test)
+
+    accuracy = accuracy_score(y_test, y_pred) * 100
+    precision = precision_score(
+        y_test, y_pred, average="macro", zero_division=0
+    ) * 100
+    recall = recall_score(
+        y_test, y_pred, average="macro", zero_division=0
+    ) * 100
+    f1 = f1_score(
+        y_test, y_pred, average="macro", zero_division=0
+    ) * 100
+
+    print("\nMACHINE LEARNING MODEL RESULTS")
+    print("==============================")
+    print("Training Records:", len(X_train))
+    print("Testing Records:", len(X_test))
+    print("Train-Test Split: 80:20")
+    print("Accuracy:", round(accuracy, 2), "%")
+    print("Macro Precision:", round(precision, 2), "%")
+    print("Macro Recall:", round(recall, 2), "%")
+    print("Macro F1-Score:", round(f1, 2), "%")
+
+    return model
+
 
 role_skills = {
-
     "AIML": [
-        "Deep Learning",
-        "Machine Learning",
-        "NLP",
-        "Python",
-        "TensorFlow"
+        "Deep Learning", "Machine Learning", "NLP",
+        "Python", "TensorFlow"
     ],
-
     "Data Scientist": [
-        "Communication",
-        "Data Science",
-        "Keras",
-        "Machine Learning",
-        "NLP",
-        "Python",
-        "R",
-        "SQL",
-        "TensorFlow"
+        "Communication", "Data Science", "Keras",
+        "Machine Learning", "NLP", "Python", "R",
+        "SQL", "TensorFlow"
     ],
-
     "Data Analyst": [
-        "Data Analysis",
-        "Data Visualization",
-        "Pandas",
-        "Python",
-        "R",
-        "SQL",
-        "Statistics",
-        "Tableau"
+        "Data Analysis", "Data Visualization", "Pandas",
+        "Python", "R", "SQL", "Statistics", "Tableau"
     ],
-
     "Backend Developer": [
-        "Hibernate",
-        "Java",
-        "Microservices",
-        "Problem Solving",
-        "REST APIs",
-        "SQL",
-        "Spring"
+        "Hibernate", "Java", "Microservices",
+        "Problem Solving", "REST APIs", "SQL", "Spring"
     ],
-
     "Frontend Developer": [
-        "CSS",
-        "HTML",
-        "JavaScript",
-        "React",
-        "Redux",
-        "Teamwork",
-        "TypeScript"
+        "CSS", "HTML", "JavaScript", "React",
+        "Redux", "Teamwork", "TypeScript"
     ],
-
     "Full Stack Python Developer": [
-        "Agile",
-        "Django",
-        "Flask",
-        "JavaScript",
-        "PostgreSQL",
-        "Python",
-        "React",
-        "SQL"
+        "Agile", "Django", "Flask", "JavaScript",
+        "PostgreSQL", "Python", "React", "SQL"
     ],
-
     "Full Stack Java Developer": [
-        "AWS",
-        "Angular",
-        "Hibernate",
-        "Java",
-        "Microservices",
-        "React",
-        "Spring",
-        "Spring Boot"
+        "AWS", "Angular", "Hibernate", "Java",
+        "Microservices", "React", "Spring", "Spring Boot"
     ],
-
     "Mobile Developer": [
-        "Android Development",
-        "Android SDK",
-        "Core Data",
-        "Java",
-        "Kotlin",
-        "Objective-C",
-        "REST APIs",
-        "Swift",
-        "UI/UX",
-        "Xcode",
-        "iOS",
-        "iOS Development"
+        "Android Development", "Android SDK", "Core Data",
+        "Java", "Kotlin", "Objective-C", "REST APIs",
+        "Swift", "UI/UX", "Xcode", "iOS", "iOS Development"
     ],
-
     "Game Developer": [
-        "3D Modeling",
-        "C#",
-        "C++",
-        "Game Design",
-        "Game Physics",
-        "Teamwork",
-        "Unity",
-        "Unreal Engine",
-        "VR",
-        "VR Development"
+        "3D Modeling", "C#", "C++", "Game Design",
+        "Game Physics", "Teamwork", "Unity",
+        "Unreal Engine", "VR", "VR Development"
     ],
-
     "Web Developer": [
-        "Angular",
-        "CSS",
-        "Express",
-        "HTML",
-        "JavaScript",
-        "MongoDB",
-        "Node.js",
-        "Vue.js"
+        "Angular", "CSS", "Express", "HTML",
+        "JavaScript", "MongoDB", "Node.js", "Vue.js"
     ]
 }
 
 
-# ==================================================
-# RELATED SKILL GROUPS
-# ==================================================
-# These groups identify skills that are connected.
-#
-# Important:
-# Related skills are NOT common skills.
-# A skill is shown as related only when the user
-# already has another skill from the same group.
-
 related_skill_groups = [
-
     ["Python", "Django", "Flask"],
-
     ["Java", "Spring", "Spring Boot", "Hibernate"],
-
     ["JavaScript", "HTML", "CSS", "TypeScript"],
-
     ["React", "Redux", "Angular", "Vue.js"],
-
     ["SQL", "PostgreSQL", "MongoDB"],
-
     ["C++", "C#", "Java"],
-
     ["Android Development", "Android SDK", "Kotlin", "Java"],
-
     ["iOS", "iOS Development", "Swift", "Objective-C"],
-
     ["REST APIs", "Microservices"],
-
     ["Machine Learning", "Deep Learning", "NLP"],
-
     ["Unity", "Unreal Engine", "Game Design", "Game Physics"],
-
     ["Teamwork", "Communication", "Problem Solving"]
 ]
 
 
-# ==================================================
-# ROLE-TO-ROLE RELATEDNESS
-# ==================================================
-# This represents how naturally one role can
-# transition into another role.
-#
-# 1.00 = Very closely related
-# 0.90 = Highly related
-# 0.80 = Closely related
-# 0.70 = Moderately related
-# 0.60 = Somewhat related
-# 0.50 = Less related
-# 0.40 = Low relatedness
-
-
 role_relatedness = {
-
-    # ----------------------------------------------
-    # DATA CAREER
-    # ----------------------------------------------
-
     ("Data Analyst", "Data Scientist"): 0.80,
-
     ("Data Analyst", "AIML"): 0.65,
-
     ("Data Scientist", "AIML"): 0.90,
-
     ("AIML", "Data Scientist"): 0.90,
-
     ("Data Scientist", "Data Analyst"): 0.80,
-
     ("AIML", "Data Analyst"): 0.65,
 
-
-    # ----------------------------------------------
-    # FRONTEND / WEB
-    # ----------------------------------------------
-
     ("Frontend Developer", "Web Developer"): 0.90,
-
     ("Web Developer", "Frontend Developer"): 0.90,
 
+    ("Frontend Developer", "Full Stack Python Developer"): 0.80,
+    ("Full Stack Python Developer", "Frontend Developer"): 0.80,
 
-    # ----------------------------------------------
-    # FRONTEND / FULL STACK
-    # ----------------------------------------------
-
-    (
-        "Frontend Developer",
-        "Full Stack Python Developer"
-    ): 0.80,
-
-    (
-        "Full Stack Python Developer",
-        "Frontend Developer"
-    ): 0.80,
-
-
-    # ----------------------------------------------
-    # BACKEND / FULL STACK
-    # ----------------------------------------------
-
-    (
-        "Backend Developer",
-        "Full Stack Python Developer"
-    ): 0.80,
-
-    (
-        "Full Stack Python Developer",
-        "Backend Developer"
-    ): 0.80,
-
-    (
-        "Backend Developer",
-        "Full Stack Java Developer"
-    ): 0.90,
-
-    (
-        "Full Stack Java Developer",
-        "Backend Developer"
-    ): 0.90,
-
-
-    # ----------------------------------------------
-    # WEB / BACKEND
-    # ----------------------------------------------
+    ("Backend Developer", "Full Stack Python Developer"): 0.80,
+    ("Full Stack Python Developer", "Backend Developer"): 0.80,
+    ("Backend Developer", "Full Stack Java Developer"): 0.90,
+    ("Full Stack Java Developer", "Backend Developer"): 0.90,
 
     ("Backend Developer", "Web Developer"): 0.75,
-
     ("Web Developer", "Backend Developer"): 0.75,
 
-
-    # ----------------------------------------------
-    # WEB / FULL STACK
-    # ----------------------------------------------
-
-    (
-        "Web Developer",
-        "Full Stack Python Developer"
-    ): 0.75,
-
-    (
-        "Full Stack Python Developer",
-        "Web Developer"
-    ): 0.85,
-
-    (
-        "Full Stack Java Developer",
-        "Web Developer"
-    ): 0.75,
-
-    (
-        "Web Developer",
-        "Full Stack Java Developer"
-    ): 0.70,
-
-
-    # ----------------------------------------------
-    # MOBILE
-    # ----------------------------------------------
+    ("Web Developer", "Full Stack Python Developer"): 0.75,
+    ("Full Stack Python Developer", "Web Developer"): 0.85,
+    ("Full Stack Java Developer", "Web Developer"): 0.75,
+    ("Web Developer", "Full Stack Java Developer"): 0.70,
 
     ("Game Developer", "Mobile Developer"): 0.65,
-
     ("Mobile Developer", "Game Developer"): 0.65,
-
     ("Frontend Developer", "Mobile Developer"): 0.65,
-
     ("Mobile Developer", "Frontend Developer"): 0.65,
-
     ("Backend Developer", "Mobile Developer"): 0.55,
-
     ("Mobile Developer", "Backend Developer"): 0.55,
 
-
-    # ----------------------------------------------
-    # GAME / WEB
-    # ----------------------------------------------
-
     ("Game Developer", "Web Developer"): 0.50,
-
     ("Web Developer", "Game Developer"): 0.35,
-
     ("Game Developer", "Frontend Developer"): 0.45,
-
     ("Frontend Developer", "Game Developer"): 0.45
 }
 
 
-# ==================================================
-# GET ROLE RELATEDNESS
-# ==================================================
+def get_role_skills(role):
+    return role_skills.get(role, []).copy()
+
+
+def get_all_skills():
+    return sorted({
+        skill
+        for skills in role_skills.values()
+        for skill in skills
+    })
+
 
 def get_role_relatedness(current_role, target_role):
-
     if current_role == target_role:
         return 1.00
 
-    if (current_role, target_role) in role_relatedness:
+    return role_relatedness.get(
+        (current_role, target_role), 0.40
+    )
 
-        return role_relatedness[
-            (current_role, target_role)
-        ]
-
-    return 0.40
-
-
-# ==================================================
-# EXPERIENCE MATCH
-# ==================================================
 
 def experience_match(user_experience, target_role):
+    scores = {
+        "Entry": 60,
+        "Mid": 80,
+        "Senior": 100
+    }
 
-    if user_experience == "Senior":
-        return 100
+    return scores.get(user_experience, 0)
 
-    elif user_experience == "Mid":
-        return 80
-
-    elif user_experience == "Entry":
-        return 60
-
-    return 0
-
-
-# ==================================================
-# EDUCATION MATCH
-# ==================================================
 
 def education_match(user_qualification, target_role):
-
-    qualification = user_qualification.lower()
-
-
-    # Data Science qualification
+    qualification = str(user_qualification).lower()
 
     if "data science" in qualification:
-
         if target_role in [
-            "Data Scientist",
-            "Data Analyst",
-            "AIML"
+            "Data Scientist", "Data Analyst", "AIML"
         ]:
-
             return 100
-
-        else:
-
-            return 80
-
-
-    # Computer Science
+        return 80
 
     elif "computer science" in qualification:
-
         return 100
 
-
-    # Information Technology
-
     elif "information technology" in qualification:
-
         return 95
-
-
-    # Software Engineering
 
     elif "software engineering" in qualification:
-
         return 95
 
-
-    # Artificial Intelligence
-
     elif "artificial intelligence" in qualification:
-
         if target_role == "AIML":
-
             return 100
-
-        else:
-
-            return 85
-
+        return 85
 
     return 70
 
 
-# ==================================================
-# FIND RELATED SKILLS
-# ==================================================
-
 def find_related_skills(current_skills, target_skills):
+    current_lookup = {
+        skill.lower() for skill in current_skills
+    }
 
-    related_skills = []
-
+    related_skills = set()
 
     for group in related_skill_groups:
+        group_lookup = {
+            skill.lower(): skill for skill in group
+        }
 
-        current_group_skills = []
-
-        target_group_skills = []
-
-
-        for skill in current_skills:
-
-            if skill in group:
-
-                current_group_skills.append(skill)
-
-
-        for skill in target_skills:
-
-            if skill in group:
-
-                target_group_skills.append(skill)
-
-
-        # Only consider target skills related when
-        # the current role has another skill from
-        # the same skill group.
+        current_group_skills = (
+            current_lookup & set(group_lookup.keys())
+        )
 
         if current_group_skills:
+            for skill in target_skills:
+                skill_lower = skill.lower()
 
-            for skill in target_group_skills:
+                if (
+                    skill_lower in group_lookup
+                    and skill_lower not in current_lookup
+                ):
+                    related_skills.add(skill)
 
-                if skill not in current_skills:
+    return sorted(related_skills)
 
-                    related_skills.append(skill)
-
-
-    return sorted(
-        list(set(related_skills))
-    )
-
-
-# ==================================================
-# CAREER TRANSITION ANALYSIS
-# ==================================================
 
 def analyze_transition(
     current_role,
     target_role,
     user_experience,
-    user_qualification
+    user_qualification,
+    current_skills=None
 ):
+    if current_role not in role_skills:
+        raise ValueError("Invalid current role.")
 
-    current_skills = set(
-        role_skills[current_role]
-    )
+    if target_role not in role_skills:
+        raise ValueError("Invalid target role.")
 
-    target_skills = set(
-        role_skills[target_role]
-    )
+    if current_role == target_role:
+        raise ValueError(
+            "Current role and target role must be different."
+        )
 
+    if current_skills is None:
+        current_skills = role_skills[current_role]
 
-    # ==================================================
-    # COMMON SKILLS
-    # ==================================================
-    # Only EXACT skill matches are common skills.
+    current_skills = set(current_skills)
+    target_skills = set(role_skills[target_role])
 
     common_skills = sorted(
-        current_skills.intersection(
-            target_skills
-        )
+        current_skills.intersection(target_skills)
     )
-
-
-    # ==================================================
-    # RELATED SKILLS
-    # ==================================================
 
     related_skills = find_related_skills(
-        current_skills,
-        target_skills
+        current_skills, target_skills
     )
-
-
-    # ==================================================
-    # SKILLS REQUIRED
-    # ==================================================
-    # These are target-role skills that are neither
-    # already possessed nor meaningfully related.
 
     skills_to_learn = sorted(
         target_skills
@@ -532,428 +389,192 @@ def analyze_transition(
         - set(related_skills)
     )
 
+    total_target_skills = len(target_skills)
 
-    # ==================================================
-    # SKILL MATCH
-    # ==================================================
-    #
-    # Exact common skill = full credit
-    # Related skill = half credit
-    #
-    # This is ONLY the skill compatibility score.
-    # It is not the overall career transition score.
-
-    total_target_skills = len(
-        target_skills
-    )
-
-
-    exact_points = len(
-        common_skills
-    )
-
-
-    related_points = (
-        len(related_skills) * 0.50
-    )
-
+    exact_points = len(common_skills)
+    related_points = len(related_skills) * 0.50
 
     if total_target_skills > 0:
-
         skill_match = (
-            (
-                exact_points
-                + related_points
-            )
+            (exact_points + related_points)
             / total_target_skills
         ) * 100
-
     else:
-
         skill_match = 0
 
-
-    skill_match = round(
-        min(skill_match, 100)
-    )
-
-
-    # ==================================================
-    # EXPERIENCE
-    # ==================================================
+    skill_match = round(min(skill_match, 100))
 
     exp_match = experience_match(
-        user_experience,
-        target_role
+        user_experience, target_role
     )
-
-
-    # ==================================================
-    # EDUCATION
-    # ==================================================
 
     edu_match = education_match(
-        user_qualification,
-        target_role
+        user_qualification, target_role
     )
-
-
-    # ==================================================
-    # ROLE RELATEDNESS
-    # ==================================================
 
     role_match = get_role_relatedness(
-        current_role,
-        target_role
+        current_role, target_role
     )
 
-
-    role_match_percentage = round(
-        role_match * 100
-    )
-
-
-    # ==================================================
-    # TRANSITION SCORE
-    # ==================================================
-    #
-    # Skill Match      = 40%
-    # Role Relatedness = 30%
-    # Experience       = 15%
-    # Education        = 15%
-    #
-    # This means a career can still be a reasonable
-    # transition even when exact common skills are low.
+    role_match_percentage = round(role_match * 100)
 
     transition_score = (
-
         skill_match * 0.40
-
         + role_match_percentage * 0.30
-
         + exp_match * 0.15
-
         + edu_match * 0.15
-
     )
 
-
-    transition_score = round(
-        transition_score
-    )
-
-
-    # ==================================================
-    # DIFFICULTY
-    # ==================================================
+    transition_score = round(transition_score)
 
     if transition_score >= 65:
-
         difficulty = "Easy"
-
     elif transition_score >= 45:
-
         difficulty = "Medium"
-
     else:
-
         difficulty = "Difficult"
 
-
-    # ==================================================
-    # RESULT
-    # ==================================================
-
     return {
-
         "common_skills": common_skills,
-
         "related_skills": related_skills,
-
         "skills_to_learn": skills_to_learn,
-
         "skill_match": skill_match,
-
+        "role_match": role_match_percentage,
         "experience_match": exp_match,
-
         "education_match": edu_match,
-
         "transition_score": transition_score,
-
         "difficulty": difficulty
     }
 
 
-# ==================================================
-# PERSONALIZED ROADMAP
-# ==================================================
-
 def create_roadmap(
     current_role,
     target_role,
-    skills_to_learn
+    skills_to_learn,
+    related_skills=None
 ):
+    if related_skills is None:
+        related_skills = []
 
-    roadmap = []
-
-
-    # ==================================================
-    # STEP 1
-    # ==================================================
-
-    roadmap.append({
-
-        "phase": "Phase 1 - Understand the Target Role",
-
-        "tasks": [
-
-            f"Understand the main skills required for {target_role}.",
-
-            f"Compare the requirements of {target_role} with your current {current_role} background."
-
-        ]
-
-    })
-
-
-    # ==================================================
-    # STEP 2
-    # ==================================================
-
-    if skills_to_learn:
-
-        skill_tasks = []
-
-        for skill in skills_to_learn[:4]:
-
-            skill_tasks.append(
-                f"Learn and practice {skill} through small exercises."
-            )
-
-
-        roadmap.append({
-
-            "phase": "Phase 2 - Build Required Skills",
-
-            "tasks": skill_tasks
-
-        })
-
-    else:
-
-        roadmap.append({
-
-            "phase": "Phase 2 - Strengthen Your Skills",
-
+    roadmap = [
+        {
+            "phase": "Phase 1 - Understand the Target Role",
             "tasks": [
-
-                "Practice your existing skills.",
-
-                "Work on more advanced problems related to the target role."
-
+                f"Understand the main skills required for {target_role}.",
+                f"Compare the requirements of {target_role} "
+                f"with your current {current_role} background."
             ]
+        }
+    ]
 
+    skill_tasks = []
+
+    for skill in skills_to_learn[:4]:
+        skill_tasks.append(
+            f"Learn and practice {skill} through small exercises."
+        )
+
+    for skill in related_skills[:2]:
+        skill_tasks.append(
+            f"Strengthen your existing knowledge of {skill}."
+        )
+
+    if skill_tasks:
+        roadmap.append({
+            "phase": "Phase 2 - Build and Strengthen Skills",
+            "tasks": skill_tasks
+        })
+    else:
+        roadmap.append({
+            "phase": "Phase 2 - Strengthen Your Skills",
+            "tasks": [
+                "Practice your existing skills.",
+                "Work on advanced problems related to the target role."
+            ]
         })
 
-
-    # ==================================================
-    # STEP 3
-    # ==================================================
-
     roadmap.append({
-
         "phase": "Phase 3 - Build a Practical Project",
-
         "tasks": [
-
             f"Build a project related to {target_role}.",
-
             f"Use important {target_role} skills in the project."
-
         ]
-
     })
-
-
-    # ==================================================
-    # STEP 4
-    # ==================================================
 
     roadmap.append({
-
         "phase": "Phase 4 - Prepare for the Target Role",
-
         "tasks": [
-
             f"Practice interview questions for {target_role}.",
-
             "Improve your resume and practical portfolio."
-
         ]
-
     })
-
 
     return roadmap
 
-
-# ==================================================
-# MAIN RECOMMENDATION
-# ==================================================
 
 def get_main_recommendation(
     current_role,
     target_role,
     skills_to_learn
 ):
-
     if not skills_to_learn:
-
         return (
-
             f"You already have a strong skill base for {target_role}. "
-            f"Focus on projects, practical experience and interview preparation."
-
+            "Focus on projects, practical experience and interview preparation."
         )
-
 
     if len(skills_to_learn) <= 2:
-
         return (
-
             f"The transition from {current_role} to {target_role} "
-            f"is a good option. Focus on the remaining required skills "
-            f"and build a practical project."
-
+            "is a good option. Focus on the remaining required skills "
+            "and build a practical project."
         )
 
-
-    elif len(skills_to_learn) <= 4:
-
+    if len(skills_to_learn) <= 4:
         return (
-
             f"You can move from {current_role} to {target_role}, "
-            f"but you should first strengthen the required target-role skills."
-
+            "but you should first strengthen the required target-role skills."
         )
 
+    return (
+        f"The transition from {current_role} to {target_role} "
+        "will require more preparation. Build the required skills "
+        "step by step before applying for the target role."
+    )
 
-    else:
-
-        return (
-
-            f"The transition from {current_role} to {target_role} "
-            f"will require more preparation. Build the required skills "
-            f"step by step before applying for the target role."
-
-        )
-
-
-# ==================================================
-# TEST
-# ==================================================
 
 if __name__ == "__main__":
+    show_dataset_info()
+    trained_model = train_ml_model()
 
     test_transitions = [
-
-        (
-            "Game Developer",
-            "Web Developer"
-        ),
-
-        (
-            "Game Developer",
-            "Mobile Developer"
-        ),
-
-        (
-            "Frontend Developer",
-            "Web Developer"
-        ),
-
-        (
-            "Backend Developer",
-            "Full Stack Python Developer"
-        ),
-
-        (
-            "Data Analyst",
-            "Data Scientist"
-        ),
-
-        (
-            "Data Scientist",
-            "AIML"
-        )
+        ("Game Developer", "Web Developer"),
+        ("Game Developer", "Mobile Developer"),
+        ("Frontend Developer", "Web Developer"),
+        ("Backend Developer", "Full Stack Python Developer"),
+        ("Data Analyst", "Data Scientist"),
+        ("Data Scientist", "AIML")
     ]
 
-
-    print("\nCareer Transition Analysis")
-    print("===========================")
-
+    print("\nCAREER TRANSITION ANALYSIS")
+    print("==========================")
 
     for current_role, target_role in test_transitions:
-
         result = analyze_transition(
-
             current_role,
-
             target_role,
-
             "Entry",
-
             "Bachelor's in Computer Science"
-
         )
-
 
         print("\n----------------------------------")
-
-        print(
-            f"{current_role} -> {target_role}"
-        )
-
-        print(
-            "Common Skills:",
-            result["common_skills"]
-        )
-
-        print(
-            "Related Skills:",
-            result["related_skills"]
-        )
-
-        print(
-            "Skills Required:",
-            result["skills_to_learn"]
-        )
-
-        print(
-            "Skill Match:",
-            result["skill_match"],
-            "%"
-        )
-
-        print(
-            "Experience Match:",
-            result["experience_match"],
-            "%"
-        )
-
-        print(
-            "Education Match:",
-            result["education_match"],
-            "%"
-        )
-
-        print(
-            "Transition Score:",
-            result["transition_score"],
-            "%"
-        )
-
-        print(
-            "Difficulty:",
-            result["difficulty"]
-        )
+        print(f"{current_role} -> {target_role}")
+        print("Common Skills:", result["common_skills"])
+        print("Related Skills:", result["related_skills"])
+        print("Skills Required:", result["skills_to_learn"])
+        print("Skill Match:", result["skill_match"], "%")
+        print("Role Match:", result["role_match"], "%")
+        print("Experience Match:", result["experience_match"], "%")
+        print("Education Match:", result["education_match"], "%")
+        print("Transition Score:", result["transition_score"], "%")
+        print("Difficulty:", result["difficulty"])
