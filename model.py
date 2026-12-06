@@ -21,7 +21,7 @@ technical_roles = [
     "Web Developer"
 ]
 
-DATASET_PATH = Path(__file__).with_name("Candidate job role.csv")
+DATASET_PATH = Path(__file__).with_name("candidate job role.csv")
 
 if not DATASET_PATH.exists():
     raise FileNotFoundError(
